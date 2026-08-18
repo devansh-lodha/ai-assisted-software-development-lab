@@ -46,6 +46,19 @@ let bugs = [];
 
 // Event listeners for keyboard input
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'Enter') {
+    if (!isRunning) {
+      if (!startScreen.classList.contains('hidden')) {
+        e.preventDefault();
+        startGame();
+        return;
+      } else if (!gameOverScreen.classList.contains('hidden')) {
+        e.preventDefault();
+        restartGame();
+        return;
+      }
+    }
+  }
   if (e.code in keys) {
     keys[e.code] = true;
     e.preventDefault();
