@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bug Dodger</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="game-container">
+    <header class="game-header">
+      <h1>Bug Dodger</h1>
+      <div class="header-actions">
+        <div class="stats-panel">
+          <div class="stat">Score: <span id="score">0</span></div>
+          <div class="stat">High Score: <span id="high-score">0</span></div>
+        </div>
+        <button id="inGameRestartBtn" class="btn btn-sm">Restart</button>
+      </div>
+    </header>
+
+    <div class="canvas-wrapper">
+      <canvas id="gameCanvas" width="480" height="600"></canvas>
+
+      <div id="gameOverScreen" class="overlay hidden">
+        <div class="card">
+          <h2>Game Over</h2>
+          <p>Your Score: <span id="finalScore">0</span></p>
+          <button id="restartBtn" class="btn">Restart Game</button>
+        </div>
+      </div>
+
+      <div id="startScreen" class="overlay">
+        <div class="card">
+          <h2>Avoid the Bugs!</h2>
+          <p>Use <strong>&larr; Left</strong> and <strong>Right &rarr;</strong> arrow keys (or <strong>A</strong> / <strong>D</strong>) to dodge falling bugs.</p>
+          <button id="startBtn" class="btn">Start Game</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="game-controls">
+      <p class="help-text">Controls: Arrow keys / A &amp; D to move left &amp; right</p>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
