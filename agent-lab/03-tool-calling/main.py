@@ -11,15 +11,19 @@ from llm import call_llm, create_initial_messages
 from tools import AVAILABLE_TOOLS, TOOLS_SCHEMA
 
 model = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_MODEL
-
 messages: list[ChatCompletionMessageParam] = create_initial_messages()
 
 print(f"--- Chat with Tools Started (Model: {model}) ---")
-print("Available tools: get_current_time, get_current_weather")
+print("Available tools: get_current_time, get_time_in, get_current_weather, roll_dice, calculator")
 print("Type 'exit' or 'quit' to stop.\n")
 
 while True:
-    user_message = input("User: ")
+    try:
+        user_message = input("User: ")
+    except (KeyboardInterrupt, EOFError):
+        print("\nExiting chat. Bye!")
+        break
+
     if user_message.strip().lower() in ["exit", "quit"]:
         print("Exiting chat. Bye!")
         break
@@ -72,5 +76,4 @@ while True:
 
     assistant_reply = response_message.content or ""
     print(f"\nModel: {assistant_reply}\n")
-
     messages.append({"role": "assistant", "content": assistant_reply})
