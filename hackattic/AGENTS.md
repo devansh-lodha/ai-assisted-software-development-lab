@@ -1,0 +1,16 @@
+# Hackattic Challenge Guidelines
+
+## Operational Principles
+
+- Maintain strict isolation between challenges. Each challenge is implemented in a single self-contained script at hackattic/<challenge_name>.py.
+- Never hardcode access tokens or secrets. Read HACKATTIC_TOKEN from the environment or from the root .env file.
+- Use PEP 723 inline script metadata for all dependencies so that scripts run directly via uv run without shared virtual environment contention.
+- Support a --playground CLI argument in every script for non-scoring diagnostic validation before live submission.
+- Prefer the simplest, most direct, and robust approach to solve the problem within required time limits.
+
+## Code and Explanation Standards
+
+- Keep code simple, idiomatic, fully typed, and cleanly structured.
+- Explain the problem, the core intuition, and the solution logic clearly directly inside the script docstring.
+- Build concepts from first principles without unnecessary complexity or bloated theoretical overhead.
+- Verify each solution against playground mode before live submission.
