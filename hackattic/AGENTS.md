@@ -7,6 +7,7 @@
 - Use PEP 723 inline script metadata for all dependencies so that scripts run directly via uv run without shared virtual environment contention.
 - Support a --playground CLI argument in every script for non-scoring diagnostic validation before live submission.
 - Prefer the simplest, most direct, and robust approach to solve the problem within required time limits.
+- Think hard about the simplest possible solution before implementing. Avoid introducing complex tools, external compilers, or heavy machinery when direct, lightweight techniques suffice.
 
 ## Code and Explanation Standards
 
