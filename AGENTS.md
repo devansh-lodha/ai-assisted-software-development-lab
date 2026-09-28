@@ -5,6 +5,7 @@
 - Avoid fancy bullet formatting such as bold prefixes. Use simple, plain bullet points.
 - Terminology: Use inclusive, modern language at all times.
 - Keep this file lean. Only add new guidelines or project instructions with explicit user permission.
+- Think hard about the simplest possible solution before implementing. Keep solutions and explanations minimal and avoid unnecessary complexity.
 - Keep .gitignore minimal. Only add entries when required and do not bloat it.
 - Use conventional commits for all git commit messages.
 
