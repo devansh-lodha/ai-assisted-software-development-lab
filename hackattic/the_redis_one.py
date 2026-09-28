@@ -99,15 +99,19 @@ def get_token() -> str:
 
 def parse_rdb(data: bytes, check_key: str) -> dict[str, Any]:
     """Directly extract challenge fields from RDB binary data."""
-    # 1. Databases: find all \xfe<db>\xfb selectors
-    dbs = {m.group(1)[0] for m in re.finditer(rb"\xfe([\x00-\x1f])\xfb", data)}
+    db_start = data.find(b"\xfe")
+
+    # 1. Databases: find all \xfe<db>\xfb selectors after db_start
+    dbs = {
+        m.group(1)[0] for m in re.finditer(rb"\xfe([\x00-\x1f])\xfb", data[db_start:])
+    }
 
     # 2. Expiry millis: find 0xFC (8-byte ms) or 0xFD (4-byte sec * 1000)
-    fc_idx = data.find(b"\xfc")
+    fc_idx = data.find(b"\xfc", db_start)
     if fc_idx != -1:
         expiry_millis = int.from_bytes(data[fc_idx + 1 : fc_idx + 9], "little")
     else:
-        fd_idx = data.find(b"\xfd")
+        fd_idx = data.find(b"\xfd", db_start)
         expiry_millis = (
             int.from_bytes(data[fd_idx + 1 : fd_idx + 5], "little") * 1000
             if fd_idx != -1
@@ -120,7 +124,7 @@ def parse_rdb(data: bytes, check_key: str) -> dict[str, Any]:
 
     # 4. Key type: type byte immediately precedes [len(key)][key]
     target = bytes([len(check_key)]) + check_key.encode("ascii")
-    idx = data.find(target)
+    idx = data.find(target, db_start)
     key_type = TYPE_MAP.get(data[idx - 1]) if idx > 0 else None
 
     return {
