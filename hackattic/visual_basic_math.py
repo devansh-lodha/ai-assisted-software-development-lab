@@ -13,46 +13,33 @@ Hackattic Challenge: Visual Basic Math
 
 Problem:
     Fetch an image containing 8 lines of arithmetic operations (+, -, ×, ÷)
-    and numbers. Starting from 0, evaluate the operations from top to bottom
-    sequentially. Division (÷) is integer floor division.
+    and numbers. Starting from 0, evaluate operations top-to-bottom.
+    Division (÷) is integer floor division.
 
-Solution Architecture:
-    1. Row & Character Segmentation:
-       - Convert image to grayscale and invert so text is foreground (1) and
-         background is 0.
-       - Vertical projection (sum along rows) detects the 8 distinct lines.
-       - Horizontal projection (sum along columns) on each line separates the
-         operator (first character) from the remaining 7 digits.
-
-    2. Operator Classification:
-       - Division (÷): Exactly 3 vertically disconnected components (top dot,
-         bar, bottom dot).
-       - Minus (-): Character with high aspect ratio (width / height > 1.8).
-       - Plus (+): Vertical stroke touches the top-center edge.
-       - Multiply (×): Diagonal cross leaves top-center edge empty.
-
-    3. Digit Recognition:
-       - Crop the digit block (from the start of digit 1 to the end of digit 7).
-       - Invert to black-on-white image and pass to EasyOCR with digit allowlist.
-       - Extract the 7-digit integer.
-
-    4. Arithmetic Accumulation:
-       - Start accumulator at 0.
-       - Apply operators sequentially using Python arbitrary-precision integers.
-       - Floor division uses Python's native '//' operator (e.g., -10 // 3 == -4).
+Solution:
+    1. Binarize: threshold pixels at 250 to extract ink masks.
+    2. Group consecutive non-empty rows to extract each line.
+    3. Split each line at the first horizontal gap into operator and digits.
+    4. Classify operator:
+       - '÷': 3 vertically disconnected components.
+       - '-': flat horizontal aspect ratio (> 1.8).
+       - '+': top-center vertical stroke.
+       - '×': diagonal crossing (empty top-center).
+    5. Scale digit block 2x with padding for 100% OCR detection in EasyOCR.
+    6. Accumulate result sequentially with Python integer floor division '//'.
 """
 
 import argparse
 import io
 import os
 import sys
+from itertools import groupby
 from pathlib import Path
-from typing import Any
 
 import easyocr
 import httpx
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 CHALLENGE = "visual_basic_math"
 BASE_URL = f"https://hackattic.com/challenges/{CHALLENGE}"
@@ -78,127 +65,70 @@ def get_token() -> str:
     sys.exit(1)
 
 
-def classify_operator(crop: np.ndarray) -> str:
+def classify_op(crop: np.ndarray) -> str:
     """Classify arithmetic operator from its binary bounding-box crop."""
-    h, w = crop.shape
-    aspect = w / h
+    y, x = np.where(crop)
+    tight = crop[y.min() : y.max() + 1, x.min() : x.max() + 1]
 
-    # Division has 3 disconnected vertical components (dot, bar, dot)
-    v_profile = (crop.sum(axis=1) > 0).astype(int)
-    transitions = np.diff(np.pad(v_profile, (1, 1), "constant"))
-    num_components = np.sum(transitions == 1)
-    if num_components >= 3:
+    # Division has 3 vertical segments (top dot, bar, bottom dot)
+    if sum(1 for k, _ in groupby(tight.any(axis=1)) if k) >= 3:
         return "÷"
-
-    # Minus has a flat horizontal aspect ratio
-    if aspect > 1.8:
+    # Minus is flat horizontal
+    if tight.shape[1] / tight.shape[0] > 1.8:
         return "-"
-
-    # Plus has a vertical stroke at top-center; multiply has diagonals leaving top-center empty
-    mid_x = w // 2
-    top_mid = crop[0:2, max(0, mid_x - 1) : mid_x + 2].max()
-    return "+" if top_mid > 0 else "×"
+    # Plus has a solid vertical stroke at top-center; multiply has diagonals
+    mid_x = tight.shape[1] // 2
+    return "+" if tight[0:2, max(0, mid_x - 1) : mid_x + 2].any() else "×"
 
 
 def solve_image(image_bytes: bytes, reader: easyocr.Reader) -> int:
-    """Extract operations from image and compute the final arithmetic result."""
-    img = Image.open(io.BytesIO(image_bytes)).convert("L")
-    binary = (np.array(img) < 250).astype(np.uint8)
-
-    # 1. Segment rows via vertical projection
-    v_proj = binary.sum(axis=1)
-    rows: list[tuple[int, int]] = []
-    in_row = False
-    start_y = 0
-    for y, count in enumerate(v_proj):
-        if count > 0 and not in_row:
-            in_row = True
-            start_y = y
-        elif count == 0 and in_row:
-            in_row = False
-            if y - start_y > 10:
-                rows.append((start_y, y))
-
+    """Extract arithmetic operations and compute final result."""
+    binary = np.array(Image.open(io.BytesIO(image_bytes)).convert("L")) < 250
     result = 0
 
-    # 2. Process each row
-    for r_idx, (y1, y2) in enumerate(rows):
-        row_bin = binary[y1:y2, :]
-        h_proj = row_bin.sum(axis=0)
+    # Group consecutive non-empty rows to extract each line
+    for is_ink, g in groupby(enumerate(binary.any(axis=1)), key=lambda x: x[1]):
+        if not is_ink:
+            continue
+        rows = [idx for idx, _ in g]
+        if len(rows) < 10:
+            continue
+        row_bin = binary[rows[0] : rows[-1] + 1, :]
 
-        # Segment characters horizontally
-        chars: list[tuple[int, int]] = []
-        in_char = False
-        start_x = 0
-        for x, count in enumerate(h_proj):
-            if count > 0 and not in_char:
-                in_char = True
-                start_x = x
-            elif count == 0 and in_char:
-                in_char = False
-                if x - start_x > 2:
-                    chars.append((start_x, x))
+        # Split operator and digits at the first horizontal gap
+        ink_xs = np.where(row_bin.any(axis=0))[0]
+        gap_idx = np.where(np.diff(ink_xs) > 1)[0][0]
+        op = classify_op(row_bin[:, : ink_xs[gap_idx] + 1])
 
-        if len(chars) < 2:
-            raise ValueError(f"Row {r_idx} did not segment into operator and digits")
+        # Scale digit block 2x with padding for 100% OCR detection
+        digit_crop = ((1 - row_bin[:, ink_xs[gap_idx + 1] :]) * 255).astype(np.uint8)
+        d_img = ImageOps.expand(Image.fromarray(digit_crop), 20, fill=255)
+        d_img = d_img.resize(
+            (d_img.width * 2, d_img.height * 2), Image.Resampling.BILINEAR
+        )
 
-        # Extract operator
-        op_crop = row_bin[:, chars[0][0] : chars[0][1]]
-        y_nz, x_nz = np.where(op_crop > 0)
-        op_crop = op_crop[y_nz.min() : y_nz.max() + 1, x_nz.min() : x_nz.max() + 1]
-        operator = classify_operator(op_crop)
+        num_str = "".join(
+            reader.readtext(np.array(d_img), detail=0, allowlist="0123456789")
+        ).replace(" ", "")
+        num = int(num_str)
 
-        # Extract digits
-        digit_crop = row_bin[:, chars[1][0] : chars[-1][1]]
-        digit_img = (1 - digit_crop) * 255
-        ocr_res = reader.readtext(digit_img, detail=0, allowlist="0123456789")
-        digits_str = "".join(ocr_res).replace(" ", "")
-
-        if not digits_str.isdigit():
-            raise ValueError(f"Failed to read digits in row {r_idx}: {ocr_res}")
-
-        number = int(digits_str)
-
-        # Apply sequential operation
-        if operator == "+":
-            result += number
-        elif operator == "-":
-            result -= number
-        elif operator == "×":
-            result *= number
-        elif operator == "÷":
-            result //= number
-
-        print(f"Row {r_idx}: {operator} {number:<10} -> accumulator: {result}")
+        print(f"Row: {op} {num:<10} -> accumulator: {result}")
+        if op == "+":
+            result += num
+        elif op == "-":
+            result -= num
+        elif op == "×":
+            result *= num
+        elif op == "÷":
+            result //= num
 
     return result
 
 
-def solve(
-    problem_data: dict[str, Any], reader: easyocr.Reader | None = None
-) -> dict[str, Any]:
-    """Fetch image from problem payload and return solution."""
-    if reader is None:
-        reader = easyocr.Reader(["en"], gpu=False, verbose=False)
-
-    image_url = problem_data["image_url"]
-    with httpx.Client(timeout=30.0) as client:
-        img_res = client.get(image_url)
-        img_res.raise_for_status()
-        image_bytes = img_res.content
-
-    final_result = solve_image(image_bytes, reader)
-    return {"result": final_result}
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description=f"Solve Hackattic '{CHALLENGE}' challenge"
-    )
+    parser = argparse.ArgumentParser(description=f"Solve Hackattic '{CHALLENGE}'")
     parser.add_argument(
-        "--playground",
-        action="store_true",
-        help="Submit in playground mode",
+        "--playground", action="store_true", help="Submit in playground mode"
     )
     args = parser.parse_args()
 
@@ -208,18 +138,19 @@ def main() -> None:
     if args.playground:
         solve_url += "&playground=1"
 
-    # Initialize EasyOCR reader once
+    # Pre-initialize EasyOCR model in memory before starting the network timer
     reader = easyocr.Reader(["en"], gpu=False, verbose=False)
 
     with httpx.Client(timeout=30.0) as client:
         problem_res = client.get(problem_url)
         problem_res.raise_for_status()
-        problem_data = problem_res.json()
+        img_url = problem_res.json()["image_url"]
 
-        solution = solve(problem_data, reader=reader)
-        print(f"Final calculated result: {solution['result']}")
+        img_bytes = client.get(img_url).content
+        final_result = solve_image(img_bytes, reader)
+        print(f"Final result: {final_result}")
 
-        solve_res = client.post(solve_url, json=solution)
+        solve_res = client.post(solve_url, json={"result": final_result})
         print("Status:", solve_res.status_code)
         print("Response:", solve_res.text)
 
