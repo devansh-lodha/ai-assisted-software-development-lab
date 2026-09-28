@@ -2,9 +2,9 @@
 
 ## Operational Principles
 
-- Maintain strict isolation between challenges. Each challenge is implemented in a single self-contained script at hackattic/<challenge_name>.py.
+- Maintain strict isolation between challenges. Each challenge is implemented in its own directory at hackattic/<challenge_name>/solve.py.
 - Always develop and submit each challenge on its own dedicated git branch created from main.
-- Never hardcode access tokens or secrets. Read HACKATTIC_TOKEN from the environment or from the root .env file.
+- Never hardcode access tokens or secrets. Resolve HACKATTIC_TOKEN by checking the environment first, then traversing parent directories for .env.
 - Use PEP 723 inline script metadata for all dependencies so that scripts run directly via uv run without shared virtual environment contention.
 - Support a --playground CLI argument in every script for non-scoring diagnostic validation before live submission.
 - Prefer the simplest, most direct, and robust approach to solve the problem within required time limits.

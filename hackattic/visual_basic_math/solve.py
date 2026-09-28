@@ -51,12 +51,13 @@ def get_token() -> str:
     if token:
         return token
 
-    env_path = Path(__file__).resolve().parent.parent / ".env"
-    if env_path.exists():
-        for line in env_path.read_text().splitlines():
-            line = line.strip()
-            if line.startswith("HACKATTIC_TOKEN="):
-                return line.split("=", 1)[1].strip().strip('"').strip("'")
+    for parent in Path(__file__).resolve().parents:
+        env_path = parent / ".env"
+        if env_path.exists():
+            for line in env_path.read_text().splitlines():
+                line = line.strip()
+                if line.startswith("HACKATTIC_TOKEN="):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'")
 
     print(
         "Error: HACKATTIC_TOKEN not found in environment or .env file",
